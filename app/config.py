@@ -1,0 +1,35 @@
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    mongodb_uri: str = Field(..., alias="MONGODB_URI")
+    mongodb_db_name: str = Field("rag_faq", alias="MONGODB_DB_NAME")
+    faq_collection_name: str = Field("faq_chunks", alias="FAQ_COLLECTION_NAME")
+    vector_index_name: str = Field("faq_vector_index", alias="VECTOR_INDEX_NAME")
+    vector_path: str = Field("embedding", alias="VECTOR_PATH")
+
+    voyage_api_key: str = Field(..., alias="VOYAGE_API_KEY")
+    voyage_embed_model: str = Field("voyage-3-lite", alias="VOYAGE_EMBED_MODEL")
+    voyage_rerank_model: str = Field("rerank-2.5-lite", alias="VOYAGE_RERANK_MODEL")
+
+    rag_api_key: str | None = Field(None, alias="RAG_API_KEY")
+
+    http_client_timeout_sec: float = Field(30.0, alias="HTTP_CLIENT_TIMEOUT_SEC")
+    max_query_length: int = Field(4000, alias="MAX_QUERY_LENGTH")
+    max_vector_candidate_k: int = Field(200, alias="MAX_VECTOR_CANDIDATE_K")
+    max_rerank_top_n: int = Field(20, alias="MAX_RERANK_TOP_N")
+    max_context_chars: int = Field(12000, alias="MAX_CONTEXT_CHARS")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def clear_settings_cache() -> None:
+    get_settings.cache_clear()

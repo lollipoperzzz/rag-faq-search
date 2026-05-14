@@ -1,0 +1,91 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import clear_settings_cache
+from app.main import app
+from app.models import SearchResultItem
+
+
+class _FakeMotorClient:
+    def __init__(self, *a, **k):
+        pass
+
+    def close(self):
+        pass
+
+    def __getitem__(self, _name):
+        return _FakeDB()
+
+
+class _FakeDB:
+    def __getitem__(self, _name):
+        return _FakeColl()
+
+
+class _FakeColl:
+    pass
+
+
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
+    monkeypatch.setenv("MONGODB_URI", "mongodb://localhost:27017")
+    monkeypatch.setenv("VOYAGE_API_KEY", "dummy-key-for-tests")
+    clear_settings_cache()
+    yield
+    clear_settings_cache()
+
+
+def test_health(monkeypatch):
+    monkeypatch.setattr("app.main.AsyncIOMotorClient", _FakeMotorClient)
+    with TestClient(app) as client:
+        r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
+
+
+def test_search_endpoint(monkeypatch):
+    monkeypatch.setattr("app.main.AsyncIOMotorClient", _FakeMotorClient)
+
+    async def fake_run(coll, settings, query, vector_candidate_k, rerank_top_n):
+        return (
+            [SearchResultItem(text="snippet", score=0.42, metadata={"title": "FAQ"})],
+            "[1]\nTitle: FAQ\nsnippet",
+        )
+
+    monkeypatch.setattr("app.main.run_faq_search", fake_run)
+
+    with TestClient(app) as client:
+        r = client.post(
+            "/v1/search",
+            json={"query": "How to install?", "vector_candidate_k": 20, "rerank_top_n": 3},
+        )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["results"][0]["text"] == "snippet"
+    assert "snippet" in body["context_for_prompt"]
+
+
+def test_search_requires_auth_when_configured(monkeypatch):
+    monkeypatch.setenv("RAG_API_KEY", "secret")
+    clear_settings_cache()
+    monkeypatch.setattr("app.main.AsyncIOMotorClient", _FakeMotorClient)
+
+    async def fake_run(*a, **k):
+        return [], ""
+
+    monkeypatch.setattr("app.main.run_faq_search", fake_run)
+
+    with TestClient(app) as client:
+        r = client.post("/v1/search", json={"query": "x"})
+    assert r.status_code == 401
+
+    with TestClient(app) as client:
+        r = client.post(
+            "/v1/search",
+            json={"query": "x"},
+            headers={"Authorization": "Bearer secret"},
+        )
+    assert r.status_code == 200
+
+    monkeypatch.delenv("RAG_API_KEY", raising=False)
+    clear_settings_cache()
