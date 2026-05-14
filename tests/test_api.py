@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,7 +25,8 @@ class _FakeDB:
 
 
 class _FakeColl:
-    pass
+    async def update_one(self, *args, **kwargs):
+        return None
 
 
 @pytest.fixture(autouse=True)
@@ -89,3 +92,20 @@ def test_search_requires_auth_when_configured(monkeypatch):
 
     monkeypatch.delenv("RAG_API_KEY", raising=False)
     clear_settings_cache()
+
+
+def test_ingest_pdf(monkeypatch):
+    monkeypatch.setattr("app.main.AsyncIOMotorClient", _FakeMotorClient)
+    monkeypatch.setattr("app.main.extract_text_from_pdf", lambda _data: "Extracted FAQ body.")
+    monkeypatch.setattr("app.main.embed_document_vector", AsyncMock(return_value=[0.0] * 512))
+
+    with TestClient(app) as client:
+        r = client.post(
+            "/v1/ingest/pdf",
+            files={"file": ("my-faq.pdf", b"%PDF-1.4 fake", "application/pdf")},
+            data={"faq_id": "doc-001", "title": "My FAQ"},
+        )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["faq_id"] == "doc-001"
+    assert body["text_chars"] == len("Extracted FAQ body.")

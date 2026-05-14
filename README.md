@@ -38,6 +38,30 @@ Input is a JSON **array** of objects with a `text` field and optional `metadata`
 PYTHONPATH=. python3 scripts/ingest_faq.py --input data/sample_faq.json
 ```
 
+### Ingest FAQ PDF (HTTP)
+
+`POST /v1/ingest/pdf` accepts **multipart/form-data**: a PDF file plus optional fields **`faq_id`** (stable id for upserts; if omitted, a slug is derived from the filename) and **`title`**. The whole PDF is stored as **one** searchable chunk (plain text extracted with [pypdf](https://pypdf.readthedocs.io/)); image-only PDFs need OCR first.
+
+If you set **`RAG_API_KEY`**, send `Authorization: Bearer …` or `X-API-Key` (same as `/v1/search`).
+
+Example (Docker Compose default host port **8001**; change host/port if yours differs):
+
+```bash
+curl -s -X POST "http://127.0.0.1:8001/v1/ingest/pdf" \
+  -F "file=@/absolute/path/to/your-faq.pdf" \
+  -F "faq_id=product-faq-2025" \
+  -F "title=Product FAQ" | jq .
+```
+
+With API key protection:
+
+```bash
+curl -s -X POST "http://127.0.0.1:8001/v1/ingest/pdf" \
+  -H "Authorization: Bearer YOUR_RAG_API_KEY" \
+  -F "file=@/absolute/path/to/your-faq.pdf" \
+  -F "faq_id=product-faq-2025" | jq .
+```
+
 ### Search API
 
 `POST /v1/search`
@@ -118,7 +142,7 @@ PYTHONPATH=. python3 -m pytest tests/ -v
 
 | Path | Role |
 |------|------|
-| [app/main.py](app/main.py) | FastAPI app, `/health`, `/v1/search` |
+| [app/main.py](app/main.py) | FastAPI app: `/health`, `/v1/search`, `/v1/ingest/pdf` |
 | [app/search.py](app/search.py) | Embed query → `$vectorSearch` → Voyage rerank |
 | [app/prompt_context.py](app/prompt_context.py) | Builds `context_for_prompt` |
 | [scripts/ingest_faq.py](scripts/ingest_faq.py) | Batch embeddings + Mongo upsert/insert |

@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile, status
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 
 from app.config import Settings, get_settings
-from app.models import SearchRequest, SearchResponse
+from app.ingest_service import embed_document_vector, upsert_faq_document
+from app.models import IngestPdfResponse, SearchRequest, SearchResponse
+from app.pdf_ingest import extract_text_from_pdf, slug_faq_id_from_filename
 from app.search import run_faq_search
 
 logging.basicConfig(level=logging.INFO)
@@ -95,3 +97,74 @@ async def search(
         ) from e
 
     return SearchResponse(results=results, context_for_prompt=context)
+
+
+@app.post("/v1/ingest/pdf", response_model=IngestPdfResponse)
+async def ingest_pdf(
+    _: Annotated[None, Depends(verify_optional_api_key)],
+    collection: Annotated[AsyncIOMotorCollection, Depends(get_faq_collection)],
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+    file: Annotated[UploadFile, File(description="FAQ PDF file")],
+    faq_id: Annotated[str | None, Form()] = None,
+    title: Annotated[str | None, Form()] = None,
+):
+    if not file.filename or not str(file.filename).lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File must have a .pdf extension",
+        )
+    data = await file.read()
+    if len(data) > settings.max_pdf_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"PDF exceeds max size of {settings.max_pdf_bytes} bytes",
+        )
+    if not data:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty file")
+
+    try:
+        text = extract_text_from_pdf(data)
+    except Exception as e:
+        logger.exception("pdf parse failed")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not read PDF",
+        ) from e
+
+    if not text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No extractable text in PDF",
+        )
+
+    fid = (faq_id or "").strip() or slug_faq_id_from_filename(file.filename)
+    meta_title = (title or "").strip() or file.filename
+
+    metadata: dict[str, Any] = {
+        "faq_id": fid,
+        "title": meta_title,
+        "source": "pdf-upload",
+        "filename": file.filename,
+    }
+
+    try:
+        emb = await embed_document_vector(settings, text)
+        await upsert_faq_document(
+            collection,
+            text=text,
+            embedding=emb,
+            metadata=metadata,
+        )
+    except Exception as e:
+        logger.exception("pdf ingest failed")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Embedding or database write failed",
+        ) from e
+
+    return IngestPdfResponse(
+        faq_id=fid,
+        title=meta_title,
+        filename=file.filename,
+        text_chars=len(text),
+    )

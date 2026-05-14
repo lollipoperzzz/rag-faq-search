@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     max_vector_candidate_k: int = Field(200, alias="MAX_VECTOR_CANDIDATE_K")
     max_rerank_top_n: int = Field(20, alias="MAX_RERANK_TOP_N")
     max_context_chars: int = Field(12000, alias="MAX_CONTEXT_CHARS")
+    max_pdf_bytes: int = Field(25_000_000, alias="MAX_PDF_BYTES")
 
 
 @lru_cache

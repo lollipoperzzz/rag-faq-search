@@ -18,3 +18,11 @@ class SearchResultItem(BaseModel):
 class SearchResponse(BaseModel):
     results: list[SearchResultItem]
     context_for_prompt: str
+
+
+class IngestPdfResponse(BaseModel):
+    faq_id: str
+    title: str | None = None
+    filename: str | None = None
+    text_chars: int
+    upserted: bool = True
