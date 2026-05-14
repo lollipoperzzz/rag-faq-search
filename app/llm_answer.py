@@ -34,7 +34,13 @@ async def generate_answer(settings: Settings, query: str, context_for_prompt: st
         "timeout": settings.http_client_timeout_sec,
     }
     if settings.openai_base_url:
-        kwargs["base_url"] = settings.openai_base_url
+        u = settings.openai_base_url.strip().rstrip("/")
+        if not u.startswith(("http://", "https://")):
+            raise ValueError(
+                "OPENAI_BASE_URL must be a full URL starting with http:// or https:// "
+                "(leave unset to use the default OpenAI API host)"
+            )
+        kwargs["base_url"] = u
 
     client = AsyncOpenAI(**kwargs)
     user_content = (

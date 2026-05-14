@@ -142,7 +142,7 @@ async def answer(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Upstream search failed",
-        ) from e
+        ) from None
 
     try:
         text = await generate_answer(settings, body.query, context)
@@ -156,7 +156,7 @@ async def answer(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="LLM request failed",
-        ) from e
+        ) from None
 
     return text
 

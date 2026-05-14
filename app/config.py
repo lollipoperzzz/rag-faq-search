@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     llm_system_prompt: str | None = Field(None, alias="LLM_SYSTEM_PROMPT")
     max_llm_context_chars: int = Field(48_000, alias="MAX_LLM_CONTEXT_CHARS")
     llm_temperature: float = Field(0.2, alias="LLM_TEMPERATURE")
+
+    @field_validator("openai_base_url", "openai_api_key", "rag_api_key", "llm_system_prompt", mode="before")
+    @classmethod
+    def strip_empty_optional_str(cls, v: object) -> object:
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v.strip() if isinstance(v, str) else v
 
 
 @lru_cache
