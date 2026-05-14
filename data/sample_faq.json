@@ -1,0 +1,20 @@
+[
+  {
+    "text": "To reset your password, open Settings > Account > Change password and follow the email link.",
+    "metadata": {
+      "faq_id": "auth-001",
+      "title": "How do I reset my password?",
+      "url": "https://docs.example.com/account/password-reset",
+      "source": "product-docs"
+    }
+  },
+  {
+    "text": "Billing invoices are available under Organization > Billing > Invoices for the last 24 months.",
+    "metadata": {
+      "faq_id": "billing-002",
+      "title": "Where can I download invoices?",
+      "url": "https://docs.example.com/billing/invoices",
+      "source": "product-docs"
+    }
+  }
+]
