@@ -87,7 +87,7 @@ All other variables use the same defaults as [.env.example](.env.example); you c
 docker compose up --build
 ```
 
-The API is exposed on **http://localhost:8000**. Ingest from the container (optional):
+With Compose, the API is on **http://localhost:8001** by default (host port **`HOST_PORT`**, container still uses 8000). If that port is busy, set e.g. `HOST_PORT=8080` in your project `.env`. Ingest from the container (optional):
 
 ```bash
 docker compose run --rm api python scripts/ingest_faq.py --input data/sample_faq.json

@@ -3,7 +3,8 @@ services:
     build: .
     image: rag-faq-search:latest
     ports:
-      - "8000:8000"
+      # Host port (outside the container). Override if busy: HOST_PORT=8080 in `.env`
+      - "${HOST_PORT:-8001}:8000"
     environment:
       # Required — set in project `.env` (used by Compose for interpolation) or in your shell
       MONGODB_URI: ${MONGODB_URI}
