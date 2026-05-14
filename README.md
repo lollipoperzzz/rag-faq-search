@@ -16,7 +16,7 @@ FastAPI service for **FAQ-style retrieval**: MongoDB Atlas **vector search** ret
 
 ## Configuration
 
-Copy [.env.example](.env.example) to `.env` and set at least `MONGODB_URI` and `VOYAGE_API_KEY`.
+Copy [.env.example](.env.example) to `.env` and set at least `MONGODB_URI` and `VOYAGE_API_KEY`. For **`POST /v1/answer`**, also set **`OPENAI_API_KEY`** (or point **`OPENAI_BASE_URL`** at another OpenAI-compatible API).
 
 Optional: set `RAG_API_KEY` so callers must send `Authorization: Bearer <RAG_API_KEY>` or `X-API-Key: <RAG_API_KEY>`.
 
@@ -87,6 +87,20 @@ curl -s -X POST http://127.0.0.1:8000/v1/search \
   -d '{"query":"How do I reset my password?","vector_candidate_k":20,"rerank_top_n":3}' | jq .
 ```
 
+### Answer API (LLM, plain text)
+
+`POST /v1/answer` uses the same JSON body as `/v1/search` (at minimum `query`). It runs retrieval + rerank, then calls an **OpenAI-compatible** chat completion. The **HTTP response body is only the assistant’s text** (`Content-Type: text/plain`), not JSON.
+
+Configure **`OPENAI_API_KEY`** (and optionally **`OPENAI_BASE_URL`**, **`OPENAI_MODEL`**, **`LLM_SYSTEM_PROMPT`**, **`MAX_LLM_CONTEXT_CHARS`**, **`LLM_TEMPERATURE`** — see [.env.example](.env.example)).
+
+Example:
+
+```bash
+curl -s -X POST "http://127.0.0.1:8001/v1/answer" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"Why does the standards development process take so long?"}'
+```
+
 ## Reference system prompt (chat / LLM layer)
 
 Use a system instruction that **grounds** answers in `context_for_prompt`. Example (adapt tone and product name):
@@ -142,7 +156,8 @@ PYTHONPATH=. python3 -m pytest tests/ -v
 
 | Path | Role |
 |------|------|
-| [app/main.py](app/main.py) | FastAPI app: `/health`, `/v1/search`, `/v1/ingest/pdf` |
+| [app/main.py](app/main.py) | FastAPI app: `/health`, `/v1/search`, `/v1/answer`, `/v1/ingest/pdf` |
+| [app/llm_answer.py](app/llm_answer.py) | OpenAI-compatible chat completion for `/v1/answer` |
 | [app/search.py](app/search.py) | Embed query → `$vectorSearch` → Voyage rerank |
 | [app/prompt_context.py](app/prompt_context.py) | Builds `context_for_prompt` |
 | [scripts/ingest_faq.py](scripts/ingest_faq.py) | Batch embeddings + Mongo upsert/insert |

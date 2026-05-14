@@ -95,6 +95,8 @@ async def run_faq_search(
     query: str,
     vector_candidate_k: int,
     rerank_top_n: int,
+    *,
+    context_max_chars: int | None = None,
 ) -> tuple[list[SearchResultItem], str]:
     if len(query) > settings.max_query_length:
         raise ValueError("query exceeds max length")
@@ -130,5 +132,6 @@ async def run_faq_search(
             )
         )
 
-    context = build_context_for_prompt(results, settings.max_context_chars)
+    cap = context_max_chars if context_max_chars is not None else settings.max_context_chars
+    context = build_context_for_prompt(results, cap)
     return results, context

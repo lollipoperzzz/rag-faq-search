@@ -94,6 +94,33 @@ def test_search_requires_auth_when_configured(monkeypatch):
     clear_settings_cache()
 
 
+def test_answer_plain_text(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    clear_settings_cache()
+    monkeypatch.setattr("app.main.AsyncIOMotorClient", _FakeMotorClient)
+
+    async def fake_search(*a, context_max_chars=None, **k):
+        return [], "Context snippet about ISO."
+
+    async def fake_answer(settings, query, context):
+        return f"Plain answer for: {query}"
+
+    monkeypatch.setattr("app.main.run_faq_search", fake_search)
+    monkeypatch.setattr("app.main.generate_answer", fake_answer)
+
+    with TestClient(app) as client:
+        r = client.post(
+            "/v1/answer",
+            json={"query": "Why so long?"},
+        )
+    assert r.status_code == 200
+    assert r.headers.get("content-type", "").startswith("text/plain")
+    assert r.text == "Plain answer for: Why so long?"
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    clear_settings_cache()
+
+
 def test_ingest_pdf(monkeypatch):
     monkeypatch.setattr("app.main.AsyncIOMotorClient", _FakeMotorClient)
     monkeypatch.setattr("app.main.extract_text_from_pdf", lambda _data: "Extracted FAQ body.")

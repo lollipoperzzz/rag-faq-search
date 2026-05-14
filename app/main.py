@@ -5,10 +5,12 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile, status
+from fastapi.responses import PlainTextResponse
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 
 from app.config import Settings, get_settings
 from app.ingest_service import embed_document_vector, upsert_faq_document
+from app.llm_answer import generate_answer
 from app.models import IngestPdfResponse, SearchRequest, SearchResponse
 from app.pdf_ingest import extract_text_from_pdf, slug_faq_id_from_filename
 from app.search import run_faq_search
@@ -97,6 +99,66 @@ async def search(
         ) from e
 
     return SearchResponse(results=results, context_for_prompt=context)
+
+
+@app.post(
+    "/v1/answer",
+    response_class=PlainTextResponse,
+    response_model=None,
+    summary="RAG answer (plain text)",
+)
+async def answer(
+    body: SearchRequest,
+    _: Annotated[None, Depends(verify_optional_api_key)],
+    collection: Annotated[AsyncIOMotorCollection, Depends(get_faq_collection)],
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+):
+    """Run vector search + rerank, then call an OpenAI-compatible chat model. Response body is only the model text."""
+    if not settings.openai_api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="OPENAI_API_KEY is not configured",
+        )
+    if len(body.query) > settings.max_query_length:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"query exceeds max length of {settings.max_query_length}",
+        )
+    vk = min(body.vector_candidate_k, settings.max_vector_candidate_k)
+    rn = min(body.rerank_top_n, settings.max_rerank_top_n, vk)
+    try:
+        _results, context = await run_faq_search(
+            collection,
+            settings,
+            body.query,
+            vector_candidate_k=vk,
+            rerank_top_n=rn,
+            context_max_chars=settings.max_llm_context_chars,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception:
+        logger.exception("search failed during /v1/answer")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Upstream search failed",
+        ) from e
+
+    try:
+        text = await generate_answer(settings, body.query, context)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(e),
+        ) from e
+    except Exception:
+        logger.exception("llm answer failed")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="LLM request failed",
+        ) from e
+
+    return text
 
 
 @app.post("/v1/ingest/pdf", response_model=IngestPdfResponse)

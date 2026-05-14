@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     max_context_chars: int = Field(12000, alias="MAX_CONTEXT_CHARS")
     max_pdf_bytes: int = Field(25_000_000, alias="MAX_PDF_BYTES")
 
+    # OpenAI-compatible chat API (https://platform.openai.com/docs/api-reference/chat)
+    openai_api_key: str | None = Field(None, alias="OPENAI_API_KEY")
+    openai_base_url: str | None = Field(None, alias="OPENAI_BASE_URL")
+    openai_model: str = Field("gpt-4o-mini", alias="OPENAI_MODEL")
+    llm_system_prompt: str | None = Field(None, alias="LLM_SYSTEM_PROMPT")
+    max_llm_context_chars: int = Field(48_000, alias="MAX_LLM_CONTEXT_CHARS")
+    llm_temperature: float = Field(0.2, alias="LLM_TEMPERATURE")
+
 
 @lru_cache
 def get_settings() -> Settings:
