@@ -1,0 +1,23 @@
+services:
+  api:
+    build: .
+    image: rag-faq-search:latest
+    ports:
+      - "8000:8000"
+    environment:
+      # Required — set in project `.env` (used by Compose for interpolation) or in your shell
+      MONGODB_URI: ${MONGODB_URI}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY}
+      # Defaults aligned with [.env.example](.env.example) / app settings
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-rag_faq}
+      FAQ_COLLECTION_NAME: ${FAQ_COLLECTION_NAME:-faq_chunks}
+      VECTOR_INDEX_NAME: ${VECTOR_INDEX_NAME:-faq_vector_index}
+      VECTOR_PATH: ${VECTOR_PATH:-embedding}
+      VOYAGE_EMBED_MODEL: ${VOYAGE_EMBED_MODEL:-voyage-3-lite}
+      VOYAGE_RERANK_MODEL: ${VOYAGE_RERANK_MODEL:-rerank-2.5-lite}
+      RAG_API_KEY: ${RAG_API_KEY:-}
+      HTTP_CLIENT_TIMEOUT_SEC: ${HTTP_CLIENT_TIMEOUT_SEC:-30.0}
+      MAX_QUERY_LENGTH: ${MAX_QUERY_LENGTH:-4000}
+      MAX_VECTOR_CANDIDATE_K: ${MAX_VECTOR_CANDIDATE_K:-200}
+      MAX_RERANK_TOP_N: ${MAX_RERANK_TOP_N:-20}
+      MAX_CONTEXT_CHARS: ${MAX_CONTEXT_CHARS:-12000}

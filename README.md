@@ -76,9 +76,35 @@ Message layout:
 
 ## Docker
 
+Create a **project root** `.env` file (same directory as `docker-compose.yml`) with your cluster and Voyage credentials. Compose reads it for variable substitution and passes values into the container:
+
+- **`MONGODB_URI`** — connection string for your configured MongoDB cluster (Atlas `mongodb+srv://…` or other).
+- **`VOYAGE_API_KEY`** — [Voyage API key](https://docs.voyageai.com/docs/api-key-and-installation).
+
+All other variables use the same defaults as [.env.example](.env.example); you can override them in the same `.env` if needed.
+
+```bash
+docker compose up --build
+```
+
+The API is exposed on **http://localhost:8000**. Ingest from the container (optional):
+
+```bash
+docker compose run --rm api python scripts/ingest_faq.py --input data/sample_faq.json
+```
+
+Image-only run without Compose:
+
 ```bash
 docker build -t rag-faq-search .
-docker run --env-file .env -p 8000:8000 rag-faq-search
+docker run --rm -p 8000:8000 \
+  -e MONGODB_URI="mongodb+srv://..." \
+  -e VOYAGE_API_KEY="..." \
+  -e MONGODB_DB_NAME=rag_faq \
+  -e FAQ_COLLECTION_NAME=faq_chunks \
+  -e VECTOR_INDEX_NAME=faq_vector_index \
+  -e VECTOR_PATH=embedding \
+  rag-faq-search
 ```
 
 ## Development tests
